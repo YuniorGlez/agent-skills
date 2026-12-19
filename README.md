@@ -25,6 +25,7 @@ que se midió, lo que falló y por qué, con los comandos exactos.
 | | **gauntlet-loop** | Bucle de construcción y crítica ciega en vez de una pasada y ya |
 | | **accesibilidad-wcag** | Auditar y corregir accesibilidad web WCAG 2.2 AA |
 | | **idioma-interfaz-web** | Pasar una interfaz a varios idiomas sin romper el layout |
+| | **asistente-voz-live** | Construir un asistente de voz en tiempo real en la web (Gemini Live): token efímero, AudioWorklet, barge-in y coherencia voz/pantalla |
 | `work/` | **web-research** | Investigar en la web con etiquetas de fuente y verificación de afirmaciones |
 | | **ocr-and-documents** | Extraer texto de PDFs y escaneos, y decidir cuándo OCR sí y cuándo no |
 | | **editar-xlsx-sin-perder-formulas** | Editar un Excel existente conservando fórmulas y estilos |
