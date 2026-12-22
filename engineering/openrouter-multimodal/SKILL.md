@@ -60,7 +60,7 @@ manda el catálogo y actualiza la tabla.
 
 | Tarea | Modelo | $/M entrada | $/M salida | Contexto |
 |---|---|---|---|---|
-| Resumir, clasificar, etiquetar | `deepseek/deepseek-v4.1-flash-1017` | 0,15 | 0,60 | 1.048.576 |
+| Resumir, clasificar, etiquetar | `deepseek/deepseek-v4.1-flash-1214` | 0,034 | 0,46 | 1.048.576 |
 | Alternativa con audio y vídeo de entrada | `google/gemini-3.1-flash-lite` | 0,25 | 1,50 | 1.048.576 |
 | Mirar imágenes barato | `anthropic/claude-haiku-5.5` | 0,10 | 0,50 | 1.000.000 |
 | Redactar (aquí sí merece pagar) | `anthropic/claude-sonnet-5.5` | 2,00 | 10,00 | 1.000.000 |
@@ -69,7 +69,7 @@ manda el catálogo y actualiza la tabla.
 
 Regla: **el modelo caro solo para redactar**. Para etiquetar o resumir, uno pequeño; para decidir, uno
 de decisión. Y ojo con `deepseek/deepseek-v4.1-flash` sin sufijo: es otro snapshot (`…-20260910`), con
-otro precio (0,14 / 0,42). El campo `model` de la respuesta dice cuál respondió.
+  otro precio (0,13 / 0,59). El campo `model` de la respuesta dice cuál respondió.
 
 Cómo se comprueba el catálogo y quién sirve cada superficie:
 
@@ -324,7 +324,7 @@ serverless que **relee** la petición y reenvía con su propia clave.
   `usage.cost`. Un 200 en la web con la función en 500 no se nota mirando la página.
 - **Prueba local antes de gastar un deployment**: un `http.createServer` que sirve los estáticos del proyecto y
   pasa `/api/chat` al handler con un shim de `req`/`res` (`status`, `setHeader`, `flushHeaders`, `write`,
-  `json`, `end`) y las claves leídas del `.env` local. Plantilla lista: `templates/serve-local-function.js`.
+  `json`, `end`) y las claves leídas de `~/.hermes/.env`. Plantilla lista: `templates/serve-local-function.js`.
   Depurar el streaming contra este arnés cuesta segundos; contra producción, un deploy por intento.
 - **Prueba de UI con Playwright**: la clave de aplicación se mete una vez en `localStorage`; al cambiar de
   pestaña hay que **volver a comprobar** si existe, o el campo de clave sigue visible en una sesión ya
@@ -332,8 +332,8 @@ serverless que **relee** la petición y reenvía con su propia clave.
 
 ## 6. Coste: haz la cuenta antes de prometer «contexto enorme»
 
-- Entrada barata, **salida cara**: en `deepseek-v4.1-flash-1017` la entrada es $0,034/Mtok y la salida
-  $1,14/Mtok (33x). Un dossier de 15k tokens cuesta $0,0005; una respuesta de 1k tokens, $0,0011.
+- Entrada barata, **salida cara**: en `deepseek-v4.1-flash-1214` la entrada es $0,034/Mtok y la salida
+  $0,46/Mtok (13,5x; leído del catálogo el 22-dic-2026). Un dossier de 15k tokens cuesta $0,0005; una respuesta de 1k tokens, $0,0011.
 - **Repetir el dossier en cada turno es barato pero no gratis**: deja el contexto **estable al principio**
   del array de mensajes para que la caché de prefijo (`cached_tokens`) lo coja.
 - 300k tokens por turno multiplican por 20 el coste de 15k y **no mejoran** la respuesta si el material es
