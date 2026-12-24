@@ -1,13 +1,13 @@
 ---
 name: migracion-web-seo
-description: "Use when una web nueva sustituye a una existente (SEO)."
-version: 1.0.0
+description: "Use when una web nueva sustituye a una existente, o hay que mejorar su SEO, su presencia en IA y agentes o sus notas de Lighthouse."
+version: 1.1.0
 author: Hermes + el operador
 license: MIT
 platforms: [macos, linux]
 metadata:
   hermes:
-    tags: [seo, migracion, redirects, search-console, ga4, lanzamiento]
+    tags: [seo, aeo, geo, migracion, redirects, search-console, ga4, lanzamiento, lighthouse, agentes]
     related_skills: [idioma-interfaz-web, accesibilidad-wcag]
 ---
 
@@ -19,12 +19,19 @@ en la que la web nueva se publicó sin sitemap, sin Analytics y sin recrear las 
 49 URLs con 404 y unas 200 impresiones perdidas en un mes. El contenido recortado sin permiso del
 cliente fue el cuarto fallo, y el más caro de explicar.
 
+## Mejorar una web (con o sin migración)
+
+Para SEO, AEO, GEO, agentes (is-agentic.com, isitagentready.com), DNS-AID y Lighthouse, sigue
+[`references/posicionamiento-agentico.md`](references/posicionamiento-agentico.md). Si además la web sustituye a
+otra, se aplican las reglas duras y el gate de este documento, que mandan sobre la referencia.
+
 ## When to Use
 
 - Se va a publicar una web nueva en un dominio que **ya tenía web** (rediseño, migración, cambio de stack).
 - Una web existente se parte en otra, se agrupan páginas o cambian los slugs.
 - Hay que «mantener el posicionamiento» que el cliente ya tenía, o dejarle configurados Search Console y GA4.
-- No aplica a webs de una sola página sin posicionamiento previo ni a landings nuevas en un dominio virgen.
+- El protocolo de migración no aplica a webs de una sola página sin posicionamiento previo ni a landings en un
+  dominio virgen; la referencia de posicionamiento sí.
 
 ## Reglas duras (no se negocian ni las decide el agente)
 

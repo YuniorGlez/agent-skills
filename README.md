@@ -27,7 +27,7 @@ que se midió, lo que falló y por qué, con los comandos exactos.
 | | **idioma-interfaz-web** | Pasar una interfaz a varios idiomas sin romper el layout |
 | | **asistente-voz-live** | Construir un asistente de voz en tiempo real en la web (Gemini Live): token efímero, AudioWorklet, barge-in y coherencia voz/pantalla |
 | | **openrouter-multimodal** | Una clave de OpenRouter para texto, imagen, voz, transcripción, vídeo y decisiones: endpoints reales, modelo por tarea, coste y trampas medidas |
-| | **migracion-web-seo** | Publicar una web nueva sin perder el posicionamiento de la anterior: entrevista al dev, inventario y mapa de URLs, Search Console/GA4 y gate previo al lanzamiento con script |
+| | **migracion-web-seo** | Publicar una web nueva sin perder el posicionamiento de la anterior: entrevista al dev, inventario y mapa de URLs, Search Console/GA4 y gate previo al lanzamiento con script. También para mejorar una web ya publicada: SEO, AEO, GEO, Lighthouse y agentes, con scripts |
 | `work/` | **web-research** | Investigar en la web con etiquetas de fuente y verificación de afirmaciones |
 | | **ocr-and-documents** | Extraer texto de PDFs y escaneos, y decidir cuándo OCR sí y cuándo no |
 | | **editar-xlsx-sin-perder-formulas** | Editar un Excel existente conservando fórmulas y estilos |
