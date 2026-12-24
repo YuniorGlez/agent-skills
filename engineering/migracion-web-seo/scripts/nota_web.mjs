@@ -1,13 +1,17 @@
 // Nota de isitagentready.com leída de su web (la API no la devuelve). Uso: node nota_web.mjs https://dominio
-// Necesita Node 22 o posterior y Chrome (CHROME_PATH si no está en su ruta de macOS). Envía el dominio al escáner.
+// Necesita Node 22.19 o posterior y Chrome o Chromium (CHROME_PATH si no lo encuentra). Envía el dominio al escáner.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 const host = new URL(process.argv[2]).host;
 const perfil = mkdtempSync(join(tmpdir(), 'nota-'));
-const chrome = spawn(process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+const rutas = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ...(process.env.PATH || '').split(delimiter).flatMap((d) => ['google-chrome', 'chromium', 'chromium-browser'].map((n) => join(d, n)))];
+const ejecutable = process.env.CHROME_PATH || rutas.find((r) => existsSync(r));
+if (!ejecutable) { console.error('No encuentro Chrome: define CHROME_PATH'); process.exit(1); }
+const chrome = spawn(ejecutable,
   ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}`, `https://isitagentready.com/${host}`], { stdio: 'ignore' });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let salida = 1;

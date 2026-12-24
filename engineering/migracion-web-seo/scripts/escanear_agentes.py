@@ -11,8 +11,10 @@ CONTENT = ["robotsTxt", "sitemap", "linkHeaders", "dnsAid", "markdownNegotiation
 
 
 def is_agentic(dominio):
-    r = subprocess.run(["npx", "-y", "is-agentic@latest", dominio, "--json"], capture_output=True, text=True, timeout=600)
-    d = json.loads(r.stdout)
+    r = subprocess.run(["npx", "-y", "is-agentic@1.0.1", dominio, "--json"], capture_output=True, text=True, timeout=600)
+    d = json.loads(r.stdout or "{}")
+    if r.returncode != 0 or d.get("score") is None:
+        sys.exit(f"is-agentic sin informe: {(r.stderr or r.stdout).strip()[:300]}")
     return {"nota": d.get("score"), "analizado": d.get("scanned_at"),
             "avisos": {i["id"]: i.get("result", "fail") for i in d.get("issues", [])}}
 
@@ -33,6 +35,9 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
     dominio, perfil = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else "content")
+    dominio = dominio.split("://")[-1].strip("/")
+    if perfil not in ("content", "all"):
+        sys.exit(__doc__)
     carpeta = os.path.abspath("resultados")
     os.makedirs(carpeta, exist_ok=True)
     previos = sorted(glob.glob(os.path.join(carpeta, f"{dominio}-{perfil}-*.json")))

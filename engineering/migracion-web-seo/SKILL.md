@@ -24,6 +24,7 @@ cliente fue el cuarto fallo, y el más caro de explicar.
 Para SEO, AEO, GEO, agentes (is-agentic.com, isitagentready.com), DNS-AID y Lighthouse, sigue
 [`references/posicionamiento-agentico.md`](references/posicionamiento-agentico.md). Si además la web sustituye a
 otra, se aplican las reglas duras y el gate de este documento, que mandan sobre la referencia.
+Para dar la mejora por terminada, `scripts/puerta.py` tiene que acabar en `PASA`; no sustituye al gate de la fase 5.
 
 ## When to Use
 

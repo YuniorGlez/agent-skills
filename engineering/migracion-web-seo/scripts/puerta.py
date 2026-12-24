@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Puerta de cierre: sale con 0 solo si hoy se ha medido 100 en todo.
 
-Uso: python3 puerta.py https://dominio [--carpeta docs/seo-agentico]
-Comprueba is-agentic (informe de menos de 24 h), isitagentready («All Checks», leído de su web) y, en cada URL
-del sitemap: 200 sin redirección, title, description, canonical, un H1 y Lighthouse 100 en móvil y escritorio.
-Si una pasada de Lighthouse no llega, hace otras dos y exige la mediana. Solo lectura; envía el dominio a los
-dos escáneres. Tarda varios minutos por cada diez páginas. No tiene excepciones: aceptar una nota menor es
-decisión de una persona y no convierte el FALLA en otra cosa.
+Uso, desde la raíz del proyecto: python3 RUTA/puerta.py https://dominio [--carpeta docs/seo-agentico]
+Comprueba is-agentic (informe de menos de 1 h: publica primero y pulsa «Rescan»), isitagentready («All Checks»,
+leído de su web) y, en cada URL del sitemap (mismo origen): 200 sin ninguna redirección, title, description,
+canonical propio, un H1 y Lighthouse 100 en móvil y escritorio. Si una pasada de Lighthouse no llega, hace otras
+dos y exige la mediana. Lo que no puede medir cuenta como fallo. Solo lectura; envía el dominio a los dos
+escáneres. No mira enlaces rotos, páginas huérfanas ni el perfil por tipo de sitio. Necesita Node 22.19+ y Chrome.
+Tarda varios minutos por cada diez páginas. No tiene excepciones: aceptar menos es decisión de una persona.
 """
 import argparse
 import datetime
-import html
+import gzip
 import html.parser
 import json
 import os
@@ -22,30 +23,64 @@ import sys
 import tempfile
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree
 
 UA = {"User-Agent": "seo-agentico-check/1.0"}
 CATEGORIAS = ["performance", "accessibility", "best-practices", "seo"]
 
 
+def descargar_bytes(url):
+    ascii_url = urllib.parse.quote(url, safe=":/?&=%#+,;@!$'()*-._~[]")
+    with urllib.request.urlopen(urllib.request.Request(ascii_url, headers=UA), timeout=120) as r:
+        cuerpo = r.read()
+        if cuerpo[:2] == b"\x1f\x8b":
+            cuerpo = gzip.decompress(cuerpo)
+        return r.status, urllib.parse.unquote(r.geturl()), cuerpo
+
+
 def descargar(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
-        return r.status, r.geturl(), r.read().decode("utf-8", "replace")
+    estado, final, cuerpo = descargar_bytes(url)
+    return estado, final, cuerpo.decode("utf-8", "replace")
 
 
-def urls_del_sitemap(url, vistos=None):
-    vistos = set() if vistos is None else vistos
+def normal(url):
+    """Solo iguala la raíz con y sin barra y las formas codificadas; lo demás tiene que coincidir."""
+    partes = urllib.parse.urlsplit(urllib.parse.unquote(url))
+    return partes._replace(path=partes.path or "/").geturl()
+
+
+def origen(url):
+    partes = urllib.parse.urlsplit(url)
+    return partes.scheme, partes.netloc.lower()
+
+
+def leer_sitemap(url, vistos):
+    """URL de un sitemap o índice. Un archivo vacío o ilegible es un error, no cero páginas."""
     vistos.add(url)
-    _, _, xml = descargar(url)
-    locs = [html.unescape(u.strip()) for u in re.findall(r"<loc>(.*?)</loc>", xml, re.S)]
-    if "<sitemapindex" not in xml:
+    raiz = xml.etree.ElementTree.fromstring(descargar_bytes(url)[2])
+    nombre = lambda e: e.tag.rsplit("}", 1)[-1]
+    locs = [hijo.text.strip() for entrada in raiz for hijo in entrada if nombre(hijo) == "loc" and hijo.text]
+    if not locs:
+        raise ValueError(f"sitemap sin URL: {url}")
+    if nombre(raiz) != "sitemapindex":
         return locs
-    return [u for hijo in locs if hijo not in vistos for u in urls_del_sitemap(hijo, vistos)]
+    return [u for hijo in locs if hijo not in vistos for u in leer_sitemap(hijo, vistos)]
+
+
+def urls_del_sitemap(base):
+    try:
+        robots = descargar(base + "/robots.txt")[2]
+    except OSError:
+        robots = ""
+    sitemaps = re.findall(r"(?im)^sitemap:\s*(\S+)", robots) or [base + "/sitemap.xml"]
+    vistos = set()
+    return list(dict.fromkeys(u for s in sitemaps if s not in vistos for u in leer_sitemap(s, vistos)))
 
 
 class Cabecera(html.parser.HTMLParser):
     def __init__(self):
         super().__init__()
-        self.en_head = self.en_title = False
+        self.en_head, self.en_title = True, False  # sin <head> explícito se está en él hasta <body>
         self.title, self.description, self.canonical, self.h1 = "", "", "", 0
 
     def handle_starttag(self, tag, attrs):
@@ -75,12 +110,13 @@ class Cabecera(html.parser.HTMLParser):
 
 
 def fallos_de_pagina(url, estado, final, cuerpo):
-    if estado != 200 or final.rstrip("/") != url.rstrip("/"):
+    if estado != 200 or normal(final) != normal(url):
         return [f"responde {estado} en {final}"]
     c = Cabecera()
     c.feed(cuerpo)
     faltan = [n for n in ("title", "description", "canonical") if not getattr(c, n)]
-    return [f"falta {n} en <head>" for n in faltan] + ([f"{c.h1} H1"] if c.h1 != 1 else [])
+    otro = [f"canonical a otra URL: {c.canonical}"] if c.canonical and normal(c.canonical) != normal(url) else []
+    return [f"falta {n} en <head>" for n in faltan] + otro + ([f"{c.h1} H1"] if c.h1 != 1 else [])
 
 
 def lighthouse(url, modo):
@@ -94,15 +130,20 @@ def lighthouse(url, modo):
         try:
             subprocess.run(orden, capture_output=True, timeout=300)
             informe = json.loads(pathlib.Path(salida).read_text())
-        except (subprocess.TimeoutExpired, OSError, ValueError):
+            return resumir(informe, url)
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError):
             return None
+
+
+def resumir(informe, url):
     notas = {n: round((informe["categories"][n]["score"] or 0) * 100) for n in CATEGORIAS}
     agentica = []
     for ref in informe["categories"]["agentic-browsing"]["auditRefs"]:
         a = informe["audits"][ref["id"]]
         if a.get("scoreDisplayMode") == "error" or (a.get("score") is not None and a["score"] < 0.9):
             agentica.append(ref["id"])
-    if informe.get("runtimeError"):
+    final = informe.get("finalDisplayedUrl") or ""
+    if informe.get("runtimeError") or normal(final) != normal(url):
         return None
     return {"notas": notas, "agentica": agentica}
 
@@ -129,9 +170,12 @@ def fallos_de_escaneres(agentic, ready, ahora):
     if agentic.get("score") != 100:
         fallos.append(f"is-agentic: {agentic.get('score', agentic.get('error'))}")
     else:
-        fecha = datetime.datetime.fromisoformat(agentic["scanned_at"].replace("Z", "+00:00"))
-        if ahora - fecha > datetime.timedelta(hours=24):
-            fallos.append(f"is-agentic: informe del {agentic['scanned_at']}, pulsa «Rescan» en su web")
+        try:
+            edad = ahora - datetime.datetime.fromisoformat(agentic["scanned_at"].replace("Z", "+00:00"))
+        except (KeyError, ValueError, TypeError, AttributeError):
+            edad = None
+        if edad is None or edad > datetime.timedelta(hours=1):
+            fallos.append(f"is-agentic: informe del {agentic.get('scanned_at')}, pulsa «Rescan» en su web")
     if ready.get("nota") != 100:
         fallos.append(f"isitagentready: {ready.get('nota', ready.get('error'))}")
     return fallos
@@ -150,34 +194,44 @@ def main():
         prueba["is-agentic"] = json.loads(cuerpo)
     except (OSError, ValueError) as error:
         prueba["is-agentic"] = {"error": f"sin informe ({error})"}
-    nodo = subprocess.run(["node", str(pathlib.Path(__file__).with_name("nota_web.mjs")), base],
-                          capture_output=True, text=True, timeout=300)
-    prueba["isitagentready"] = json.loads(nodo.stdout) if nodo.returncode == 0 else {"error": "sin nota"}
+    try:
+        nodo = subprocess.run(["node", str(pathlib.Path(__file__).with_name("nota_web.mjs")), base],
+                              capture_output=True, text=True, timeout=300)
+        prueba["isitagentready"] = (json.loads(nodo.stdout) if nodo.returncode == 0
+                                    else {"error": "sin nota " + nodo.stderr.strip()[-300:]})
+    except (subprocess.SubprocessError, OSError, ValueError) as error:
+        prueba["isitagentready"] = {"error": f"sin nota ({error})"}
     fallos = fallos_de_escaneres(prueba["is-agentic"], prueba["isitagentready"], ahora)
     try:
-        urls = urls_del_sitemap(base + "/sitemap.xml")
-    except OSError as error:
+        urls = urls_del_sitemap(base)
+    except (OSError, ValueError, xml.etree.ElementTree.ParseError) as error:
         urls = []
         fallos.append(f"sitemap: {error}")
-    if not urls:
-        fallos.append("sitemap sin URL")
-    for n, url in enumerate(urls, 1):
-        print(f"[{n}/{len(urls)}] {url}", file=sys.stderr, flush=True)
-        try:
-            propios = fallos_de_pagina(url, *descargar(url))
-        except OSError as error:
-            propios = [str(error)]
-        medidas = {}
-        for modo in ("movil", "escritorio"):
-            medidas[modo] = medir_lighthouse(url, modo)
-            propios += [f"{modo}: {f}" for f in fallos_de_lighthouse(medidas[modo])]
-        prueba["paginas"][url] = {"fallos": propios, "lighthouse": medidas}
-        fallos += [f"{url} — {f}" for f in propios]
-    prueba["fallos"] = fallos
     carpeta = pathlib.Path(args.carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / f"puerta-{urllib.parse.urlparse(base).netloc.replace(':', '_')}-{ahora:%Y%m%d-%H%M}.json"
-    ruta.write_text(json.dumps(prueba, indent=1, ensure_ascii=False) + "\n")
+
+    def guardar(estado):
+        prueba.update(estado=estado, fallos=fallos)
+        ruta.write_text(json.dumps(prueba, indent=1, ensure_ascii=False) + "\n")
+
+    for n, url in enumerate(urls, 1):
+        print(f"[{n}/{len(urls)}] {url}", file=sys.stderr, flush=True)
+        medidas = {}
+        if origen(url) != origen(base):
+            propios = [f"URL de otro origen que {base}"]
+        else:
+            try:
+                propios = fallos_de_pagina(url, *descargar(url))
+            except (OSError, ValueError) as error:
+                propios = [str(error)]
+            for modo in ("movil", "escritorio"):
+                medidas[modo] = medir_lighthouse(url, modo)
+                propios += [f"{modo}: {f}" for f in fallos_de_lighthouse(medidas[modo])]
+        prueba["paginas"][url] = {"fallos": propios, "lighthouse": medidas}
+        fallos += [f"{url} — {f}" for f in propios]
+        guardar(f"incompleta: {n} de {len(urls)}")
+    guardar("FALLA" if fallos else "PASA")
     for f in fallos:
         print("-", f)
     print(f"{'FALLA' if fallos else 'PASA'}: {len(fallos)} fallos, {len(urls)} URL, carga {prueba['carga']:.1f}. Prueba: {ruta}")

@@ -40,7 +40,9 @@ Lo que no cumpla va en una lista: URL, nota, causa, qué costaría arreglarlo y 
 - Pregunta antes de cualquier acción pública o irreversible que no esté autorizada arriba. El DNS lo cambio yo.
 
 ## Puerta de cierre (obligatoria)
-`python3 scripts/puerta.py https://{DOMINIO}` mide todo de nuevo y solo termina en `PASA` si hoy hay 100: is-agentic (informe de menos de 24 h), isitagentready en «All Checks» leído de su web y, en cada URL del sitemap, respuesta 200, title, description, canonical, un H1 y Lighthouse en móvil y escritorio con la navegación agéntica sin fallos. Si una pasada de Lighthouse no llega, hace dos más y exige la mediana.
+Ejecútala desde la raíz del proyecto, con la ruta completa del script, para que las pruebas no caigan dentro de la skill: `python3 RUTA_DE_LA_SKILL/scripts/puerta.py https://{DOMINIO}`. Necesita Node 22.19 o posterior y Chrome. Mide todo de nuevo y solo termina en `PASA` si hoy hay 100: is-agentic (informe de menos de 1 h: publica y pulsa «Rescan»), isitagentready en «All Checks» leído de su web y, en cada URL del sitemap, respuesta 200, title, description, canonical propio, un H1 y Lighthouse en móvil y escritorio con la navegación agéntica sin fallos. Si una pasada de Lighthouse no llega, hace dos más y exige la mediana.
+
+No cubre enlaces rotos, páginas huérfanas, el perfil por tipo de sitio ni la matriz de preguntas: eso se comprueba a mano.
 
 Sin `PASA` no se dice que está terminado: se entrega su salida, con la causa y el coste de cada fallo, y decide el dueño de la web. No se quitan URL del sitemap, ni se ocultan contenidos, ni se repite hasta que salga. La puerta garantiza que no se declare un 100 sin medirlo, no que la web lo consiga; las notas dependen de Lighthouse y de dos servicios ajenos que cambian.
 
@@ -48,6 +50,20 @@ Sin `PASA` no se dice que está terminado: se entrega su salida, con la causa y 
 - is-agentic reparte 80 puntos entre las comprobaciones esenciales y 20 entre las recomendadas, con un extra de hasta 5 por señales emergentes. Lo que no aplica no cuenta y lo parcial puntúa en proporción. Se declara el tipo de sitio con `is-agentic-site-type` (`<meta name="is-agentic-site-type" content="content|business|app|commerce">`, una sola); cambia qué se destaca, no la nota.
 - isitagentready agrupa en descubrimiento, contenido, control de bots, API/autenticación/MCP y comercio. Un 100 en el perfil de contenido no es un 100 en «All Checks»: mira los dos.
 - Lo que solo aplica si existe de verdad: Web Bot Auth (la web envía peticiones como bot), OAuth y recurso protegido (hay API con acceso), auth.md, A2A (hay agente) y x402, MPP, UCP, ACP, AP2 (hay comercio).
+
+## Qué aplica según el tipo de web
+| Control | Contenido | Tienda o catálogo | SaaS o API |
+|---|---|---|---|
+| robots.txt, sitemap, JSON-LD, texto presente sin JavaScript | sí | sí | sí |
+| Markdown con `Accept` y en el 404, llms.txt, Content Signals, cabeceras `Link` | sí | sí | sí |
+| API catalog, OpenAPI, MCP | solo si hay algo que consultar | sí | sí |
+| Skills para agentes, ARD, WebMCP | opcional | opcional | sí |
+| A2A | solo si hay un agente | solo si hay un agente | solo si hay un agente |
+| OAuth, recurso protegido, auth.md | no | solo con cuentas | sí, si hay acceso |
+| Comercio (x402, UCP, ACP, MPP) | no | solo si cobra a agentes | según modelo |
+| DNS-AID | solo con un endpoint o catálogo real en el dominio final | | |
+
+Para el 100 de «All Checks», y por tanto para la puerta, puntúan API catalog, tarjeta MCP, skills para agentes, WebMCP y ARD también en una web de contenido. Se consiguen con algo real y pequeño (un buscador y un contacto servidos por un MCP de solo lectura). Si el dueño no quiere publicarlo, la puerta no pasará y se dice.
 
 ## Fase 0. Reconocimiento
 Tipo de web, framework, renderizado, alojamiento, CDN, DNS, CMS con contenido guardado y qué protegen las vistas previas. Notas actuales de los dos escáneres, con fecha y hora. Línea base antes de tocar: Search Console (impresiones, clics, consultas, páginas indexadas), Bing, Lighthouse y contactos recibidos.
@@ -136,7 +152,7 @@ Lo que NO hay que hacer:
 Orden que funcionó: medir, base (robots, Markdown, Link, llms.txt), descubrimiento (skills, catálogos, buscador, WebMCP), MCP con su tarjeta y API catalog, y por último el SVCB. Después de cada paso, pasa los dos escáneres.
 - is-agentic guarda el informe: pulsa «Rescan» y mira la fecha.
 - isitagentready: mira /{DOMINIO} en su web, en «All Checks» y en el perfil del tipo de sitio. Su API (/api/scan) no da la nota numérica. Controles del perfil de contenido: robotsTxt, sitemap, linkHeaders, dnsAid, markdownNegotiation, searchForAgents, robotsTxtAiRules y contentSignals.
-- `python3 scripts/escanear_agentes.py DOMINIO content|all` lanza los dos y compara con la pasada anterior (envía el dominio a ambos servicios). Su API marca como fallidos OAuth, auth.md y A2A en webs sin ellos aunque la web dé 100 en «All Checks»: la cifra que vale es la de la web.
+- `python3 RUTA_DE_LA_SKILL/scripts/escanear_agentes.py DOMINIO content|all`, también desde la raíz del proyecto, lanza los dos y compara con la pasada anterior (envía el dominio a ambos servicios). Su API marca como fallidos OAuth, auth.md y A2A en webs sin ellos aunque la web dé 100 en «All Checks»: la cifra que vale es la de la web.
 
 ### Web con API de negocio (SaaS, plataforma, tienda)
 La tabla anterior es para webs de contenido. Con API, is-agentic añade comprobaciones: en una web de este tipo se quedó en 79 por `openapi-spec`, `json-error-responses`, `public-api`, `public-api-docs`, `api-schema-analysis`, `function-calling-compat` y `agentic-search-specific`.
@@ -183,6 +199,18 @@ Se mide con --only-categories=performance,accessibility,best-practices,seo,agent
 - Si el Markdown se genera pidiendo el propio HTML: no sigas redirecciones a ciegas, pon límite de tiempo, no conviertas pantallas de acceso (en una vista previa protegida pasó) y conserva noindex.
 - Next.js pisa Vary en las páginas: ni el proxy ni next.config sirven.
 - Al cambiar una URL, prueba con el contenido ya guardado en el CMS (nos dio un 500).
+
+## Errores ya cometidos al implementar
+- En una reescritura de middleware la ruta recibe la URL original: pasa la página pedida en una cabecera.
+- El contenido en streaming llega después de `</main>` en bloques `S:n`: un listado salía vacío en Markdown.
+- Una ruta que descarga su propia web debe comprobar el origen final (`/\host` acaba en otro dominio) y no construir enlaces con el `Host` de la petición sin una lista de hosts propios.
+- El Markdown generado desde el HTML hereda `noindex` y `no-store` de la página.
+- Un buscador que exige todas las palabras no entiende una petición en lenguaje natural.
+- No ofrezcas a los agentes productos agotados o de otra zona de precio.
+- Los endpoints públicos necesitan límite de peticiones.
+- «Contenido sin JavaScript» pide un 5 % de texto sobre el HTML (inferencia sobre cómo lo calcula): las clases repetidas cuentan en contra.
+- En un dominio de pruebas con `noindex`, deja en robots.txt los grupos de bots de IA y la línea `Sitemap` (con `Disallow: /`) para que el escáner los lea.
+- Si duplicas en el navegador un bloque para una animación, la copia pierde la navegación del framework y la analítica.
 
 ## Cómo trabajar
 Español de España, claro y corto. No des nada por hecho sin comprobarlo. Al final: resultado, notas con fecha y hora, y qué falta de mi parte. Si algo no se puede, dilo con el motivo.
